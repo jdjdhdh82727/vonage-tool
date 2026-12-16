@@ -3,7 +3,6 @@ set -Eeuo pipefail
 
 REPO="jdjdhdh82727/vonage-tool"
 VERSION="1.0.0"
-INSTALL_DIR="${PREFIX:-$HOME/.local}/bin"
 BINARY_NAME="vonage-tool"
 
 OS="$(uname -s)"
@@ -27,6 +26,18 @@ case "$ARCH" in
         ;;
 esac
 
+# Termux: install directly into its own bin directory.
+if [ -n "${PREFIX:-}" ] && [[ "$PREFIX" == *com.termux* ]]; then
+    INSTALL_DIR="$PREFIX/bin"
+    USE_SUDO=0
+elif [ "$(id -u)" -eq 0 ]; then
+    INSTALL_DIR="/usr/local/bin"
+    USE_SUDO=0
+else
+    INSTALL_DIR="/usr/local/bin"
+    USE_SUDO=1
+fi
+
 ASSET="vonage-tool-${VERSION}-${PLATFORM}-${ARCH_NAME}.tar.gz"
 URL="https://github.com/${REPO}/releases/download/v${VERSION}/${ASSET}"
 
@@ -38,6 +49,7 @@ echo "       Vonage Tool Installer"
 echo "================================"
 echo "Version: $VERSION"
 echo "Platform: $PLATFORM-$ARCH_NAME"
+echo "Installing to $INSTALL_DIR..."
 echo
 
 echo "Downloading $ASSET..."
@@ -45,7 +57,7 @@ echo "Downloading $ASSET..."
 if command -v curl >/dev/null 2>&1; then
     curl -fL --retry 3 "$URL" -o "$TMP_DIR/$ASSET"
 elif command -v wget >/dev/null 2>&1; then
-    wget -q --show-progress "$URL" -O "$TMP_DIR/$ASSET"
+    wget -q "$URL" -O "$TMP_DIR/$ASSET"
 else
     echo "Error: curl or wget is required."
     exit 1
@@ -54,33 +66,28 @@ fi
 echo "Extracting archive..."
 tar -xzf "$TMP_DIR/$ASSET" -C "$TMP_DIR"
 
-BINARY="$TMP_DIR/$PLATFORM-$ARCH_NAME/$BINARY_NAME"
+SOURCE="$TMP_DIR/$PLATFORM-$ARCH_NAME/$BINARY_NAME"
 
-if [ ! -f "$BINARY" ]; then
-    echo "Error: Binary not found: $BINARY"
+if [ ! -f "$SOURCE" ]; then
+    echo "Error: executable not found: $SOURCE"
+    tar -tzf "$TMP_DIR/$ASSET"
     exit 1
 fi
 
-chmod +x "$BINARY"
+chmod 755 "$SOURCE"
+mkdir -p "$INSTALL_DIR"
 
-echo "Installing to $INSTALL_DIR..."
-
-if [ "$(id -u)" -eq 0 ]; then
-    install -m 755 "$BINARY" "$INSTALL_DIR/$BINARY_NAME"
-else
+if [ "$USE_SUDO" -eq 1 ]; then
     if ! command -v sudo >/dev/null 2>&1; then
-        echo "Error: sudo is required to install into $INSTALL_DIR."
+        echo "Error: sudo is required for this system-wide installation."
         exit 1
     fi
-    sudo install -m 755 "$BINARY" "$INSTALL_DIR/$BINARY_NAME"
+    sudo install -m 755 "$SOURCE" "$INSTALL_DIR/$BINARY_NAME"
+else
+    install -m 755 "$SOURCE" "$INSTALL_DIR/$BINARY_NAME"
 fi
 
 echo
 echo "Vonage Tool installed successfully!"
-echo "Executable: $INSTALL_DIR/$BINARY_NAME"
-echo
-
-"$INSTALL_DIR/$BINARY_NAME" --version
-
-echo
+echo "Location: $INSTALL_DIR/$BINARY_NAME"
 echo "Run: vonage-tool --help"
